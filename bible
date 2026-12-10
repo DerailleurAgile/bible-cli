@@ -81,7 +81,7 @@ def target_width(explicit):
 def build_params(query, args):
     return {
         "q": query,
-        "include-passage-references": "true",
+        "include-passage-references": "false" if args.no_passage_reference else "true",
         "include-verse-numbers": "false" if args.no_verse_numbers else "true",
         "include-first-verse-numbers": "true",
         "include-footnotes": "true" if args.footnotes else "false",
@@ -182,7 +182,7 @@ def format_net(verses, args):
         lines[-1][1] += " (NET)"
 
     width = target_width(args.width)
-    out = [net_reference(verses), ""]
+    out = [] if args.no_passage_reference else [net_reference(verses), ""]
     for style, text in lines:
         if style == "poetry":
             out.append(textwrap.fill(text, width, initial_indent="    ", subsequent_indent="        "))
@@ -273,6 +273,9 @@ def main():
         "--no-copyright", action="store_true", help="hide the trailing '(ESV)'/'(NET)' tag"
     )
     parser.add_argument(
+        "--no-passage-reference", action="store_true", help="hide the initial verse reference"
+    )
+    parser.add_argument(
         "--width", type=int, metavar="N",
         help="wrap at N columns (default: terminal width, capped at 80)",
     )
@@ -305,7 +308,7 @@ def main():
     passages = data.get("passages") or []
     if not passages:
         die(f"no passage found for {query!r}")
-    print("\n\n".join(p.strip() for p in passages).strip())
+    print("\n\n".join(p.rstrip() for p in passages).rstrip())
 
 
 if __name__ == "__main__":
