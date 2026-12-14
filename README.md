@@ -12,6 +12,7 @@ bible --books nt        # list the books, to jog your memory
 bible John 3:16 -b      # show it and bookmark it
 bible --bookmarks       # list your bookmarks
 bible --open 1          # show bookmark 1 again
+bible --cached          # list the passages you've already looked up
 ```
 
 ## Installation
@@ -89,6 +90,7 @@ loses them. It's plain JSON, so it's easy to back up or edit by hand.
 | -------------------- | ---------------------------------------------------- |
 | `-t`, `--translation` | `esv` (default) or `net`                             |
 | `--books [ot\|nt]`  | list the Old or New Testament books (both if omitted), with chapter counts |
+| `--cached [ot\|nt]` | list the passages cached locally, grouped by book in canonical order |
 | `-b`, `--bookmark`   | bookmark the passage being shown                      |
 | `--note TEXT`        | a note to keep with `--bookmark`                      |
 | `--bookmarks`        | list your bookmarks                                   |
@@ -106,6 +108,8 @@ loses them. It's plain JSON, so it's easy to back up or edit by hand.
 
 - Responses are cached under `~/.cache/bible/` and never expire (the text
   doesn't change), so repeated lookups are instant and work offline.
+  `bible --cached` lists them by book, with the translations each is
+  cached in; `rm -rf ~/.cache/bible` clears them (bookmarks are kept).
 - Scripture quotations are from the ESV® Bible, copyright © Crossway.
   Usage is subject to the ESV API terms at <https://api.esv.org/>.
 - NET passages come from the NET Bible API at <https://labs.bible.org/>.

@@ -61,6 +61,9 @@ NEW_TESTAMENT = [
     ("Philemon", 1), ("Hebrews", 13), ("James", 5), ("1 Peter", 5), ("2 Peter", 3),
     ("1 John", 5), ("2 John", 1), ("3 John", 1), ("Jude", 1), ("Revelation", 22),
 ]
+BOOKS = [name for name, _ in OLD_TESTAMENT + NEW_TESTAMENT]
+BOOK_INDEX = {name.lower(): i for i, name in enumerate(BOOKS, 1)}
+BOOK_INDEX.update({"psalm": 19, "song of songs": 22, "canticles": 22})
 
 
 def die(msg, code=1):
@@ -240,6 +243,73 @@ def run_esv(query, args):
     return data.get("canonical") or query
 
 
+def cached_passages():
+    """Yield (translation, reference, start_id, end_id) for each cached passage.
+
+    Verse ids are BBCCCVVV, as in the ESV API's "parsed" field; book is 0
+    when the name isn't recognized.
+    """
+    try:
+        names = os.listdir(CACHE_DIR)
+    except FileNotFoundError:
+        return
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(CACHE_DIR, name)) as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        try:
+            if isinstance(data, dict):  # ESV
+                ranges = data.get("parsed") or []
+                metas = data.get("passage_meta") or []
+                refs = [m.get("canonical") for m in metas]
+                if len(refs) != len(ranges):
+                    refs = [data.get("canonical")] * len(ranges)
+                for (start, end), ref in zip(ranges, refs):
+                    yield "esv", ref, start, end
+            elif data:  # NET: a list of verses
+                first, last = data[0], data[-1]
+                ids = [
+                    BOOK_INDEX.get(v["bookname"].lower(), 0) * 1000000
+                    + int(v["chapter"]) * 1000 + int(v["verse"])
+                    for v in (first, last)
+                ]
+                yield "net", net_reference(data), ids[0], ids[1]
+        except (KeyError, TypeError, ValueError):
+            continue
+
+
+def list_cached(which, args):
+    passages = {}  # (start, end) -> [reference, {translations}]
+    for translation, ref, start, end in cached_passages():
+        book = start // 1000000
+        if which == "ot" and not 1 <= book <= 39 or which == "nt" and not 40 <= book <= 66:
+            continue
+        entry = passages.setdefault((start, end), [ref, set()])
+        if translation == "esv":
+            entry[0] = ref  # prefer the ESV's form of the reference
+        entry[1].add(translation)
+    if not passages:
+        print("No cached passages" + {"ot": " from the Old Testament", "nt": " from the New Testament"}.get(which, "") + ".")
+        return
+
+    ref_w = max(len(ref) for ref, _ in passages.values())
+    out, book = [], None
+    for (start, end), (ref, translations) in sorted(passages.items()):
+        b = start // 1000000
+        if b != book:
+            book = b
+            if out:
+                out.append("")
+            out.append(BOOKS[b - 1] if 1 <= b <= len(BOOKS) else "Other")
+        tags = " ".join(t.upper() for t in ("esv", "net") if t in translations)
+        out.append(f"  {ref:<{ref_w}}  {tags}")
+    print("\n".join(out))
+
+
 def load_bookmarks():
     try:
         with open(BOOKMARKS_FILE) as fh:
@@ -348,6 +418,7 @@ def main():
             "  bible John 3:16 --bookmark --note 'memorize'\n"
             "  bible --bookmarks\n"
             "  bible --open 1\n"
+            "  bible --cached\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -355,6 +426,10 @@ def main():
     parser.add_argument(
         "--books", nargs="?", const="all", choices=["ot", "nt", "all"],
         help="list the books of the Old (ot) or New (nt) Testament, or both",
+    )
+    parser.add_argument(
+        "--cached", nargs="?", const="all", choices=["ot", "nt", "all"],
+        help="list the passages cached locally, by book (optionally only ot or nt)",
     )
     parser.add_argument(
         "-t", "--translation", choices=["esv", "net"],
@@ -387,6 +462,9 @@ def main():
         parser.error("--note goes with --bookmark")
     if args.books:
         run_books(args.books, args)
+        return
+    if args.cached:
+        list_cached(args.cached, args)
         return
     if args.bookmarks:
         list_bookmarks(args)
