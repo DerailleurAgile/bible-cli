@@ -9,6 +9,9 @@ bible psalm 150
 bible 'John 3:16; Romans 8:28'
 bible -t net John 3:16
 bible --books nt        # list the books, to jog your memory
+bible John 3:16 -b      # show it and bookmark it
+bible --bookmarks       # list your bookmarks
+bible --open 1          # show bookmark 1 again
 ```
 
 ## Installation
@@ -54,12 +57,43 @@ The NET Bible (`-t net`) needs no setup. For the ESV (the default):
 
    Add that line to `~/.bashrc` to make it permanent.
 
+## Bookmarks
+
+Add `-b` (or `--bookmark`) to any lookup to save it, with an optional note:
+
+```sh
+bible romans 8:28-39 -b --note "for the hospital visit"
+bible -t net psalm 23 -b
+```
+
+`bible --bookmarks` lists them, numbered:
+
+```
+1  Romans 8:28–39  ESV  2026-12-14
+   for the hospital visit
+2  Psalms 23:1–6   NET  2026-12-14
+```
+
+`bible --open N` shows bookmark N again in the translation it was saved in
+(pass `-t` to read it in the other one), and `bible --delete N` removes it.
+Bookmarking a passage that's already saved updates its note instead of
+adding a duplicate.
+
+Bookmarks live in `~/.local/share/bible/bookmarks.json` (or
+`$XDG_DATA_HOME/bible/`), apart from the cache, so clearing the cache never
+loses them. It's plain JSON, so it's easy to back up or edit by hand.
+
 ## Options
 
 | Flag                 | Effect                                                |
 | -------------------- | ---------------------------------------------------- |
 | `-t`, `--translation` | `esv` (default) or `net`                             |
 | `--books [ot\|nt]`  | list the Old or New Testament books (both if omitted), with chapter counts |
+| `-b`, `--bookmark`   | bookmark the passage being shown                      |
+| `--note TEXT`        | a note to keep with `--bookmark`                      |
+| `--bookmarks`        | list your bookmarks                                   |
+| `--open N`           | show bookmark N again                                 |
+| `--delete N`         | remove bookmark N                                     |
 | `--no-verse-numbers` | hide verse numbers                                    |
 | `--no-headings`      | hide section headings (ESV only)                      |
 | `--footnotes`        | include footnotes (ESV only)                          |

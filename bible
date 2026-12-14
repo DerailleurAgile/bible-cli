@@ -7,6 +7,9 @@ Usage:
   bible psalm 150
   bible John 3:16
   bible -t net John 3:16
+  bible John 3:16 --bookmark --note "memorize"
+  bible --bookmarks
+  bible --open 1
 
 The ESV (the default) requires a free API key from https://api.esv.org/
 in the ESV_API_KEY environment variable. The NET Bible needs no key.
@@ -21,6 +24,7 @@ import re
 import shutil
 import sys
 import textwrap
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +35,10 @@ CACHE_DIR = os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "bible"
 )
 
+BOOKMARKS_FILE = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "bible", "bookmarks.json",
+)
 
 # (book, chapters) in canonical order, using names both APIs accept.
 OLD_TESTAMENT = [
@@ -210,6 +218,91 @@ def run_net(query, args):
     if not any(results):
         sys.exit(1)
     print("\n\n".join(format_net(verses, args) for verses in results if verses))
+    return "; ".join(net_reference(verses) for verses in results if verses)
+
+
+def run_esv(query, args):
+    key = get_api_key()
+    params = build_params(query, args)
+    data = fetch(API_URL, params, {"Authorization": f"Token {key}"}, use_cache=not args.no_cache)
+    if data is None:
+        die(f"no passage found for {query!r}")
+
+    if args.raw:
+        json.dump(data, sys.stdout, indent=2)
+        print()
+        return data.get("canonical")
+
+    passages = data.get("passages") or []
+    if not passages:
+        die(f"no passage found for {query!r}")
+    print("\n\n".join(p.strip() for p in passages).strip())
+    return data.get("canonical") or query
+
+
+def load_bookmarks():
+    try:
+        with open(BOOKMARKS_FILE) as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        die(f"can't read {BOOKMARKS_FILE}: {exc}")
+
+
+def save_bookmarks(marks):
+    os.makedirs(os.path.dirname(BOOKMARKS_FILE), exist_ok=True)
+    tmp = BOOKMARKS_FILE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(marks, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, BOOKMARKS_FILE)
+
+
+def add_bookmark(query, reference, translation, note):
+    marks = load_bookmarks()
+    for i, m in enumerate(marks, 1):
+        if m["reference"] == reference and m["translation"] == translation:
+            if note is not None:
+                m["note"] = note
+                save_bookmarks(marks)
+                print(f"\nbible: updated the note on bookmark {i} ({reference})", file=sys.stderr)
+            else:
+                print(f"\nbible: already bookmarked as {i} ({reference})", file=sys.stderr)
+            return
+    marks.append({
+        "reference": reference,
+        "query": query,
+        "translation": translation,
+        "note": note or "",
+        "added": time.strftime("%Y-%m-%d"),
+    })
+    save_bookmarks(marks)
+    print(f"\nbible: bookmarked {reference} as {len(marks)}", file=sys.stderr)
+
+
+def pick_bookmark(marks, n):
+    if not marks:
+        die("no bookmarks yet; add one with: bible <reference> --bookmark")
+    if not 1 <= n <= len(marks):
+        die(f"no bookmark {n}; there are {len(marks)} (see: bible --bookmarks)")
+    return marks[n - 1]
+
+
+def list_bookmarks(args):
+    marks = load_bookmarks()
+    if not marks:
+        print("No bookmarks yet. Add one with: bible <reference> --bookmark")
+        return
+    width = target_width(args.width)
+    num_w = len(str(len(marks)))
+    ref_w = min(max(len(m["reference"]) for m in marks), 30)
+    for i, m in enumerate(marks, 1):
+        head = f"{i:>{num_w}}  {m['reference']:<{ref_w}}  {m['translation'].upper()}  {m['added']}"
+        print(head)
+        if m.get("note"):
+            indent = " " * (num_w + 2)
+            print(textwrap.fill(m["note"], width, initial_indent=indent, subsequent_indent=indent))
 
 
 def format_books(title, books, width):
@@ -252,6 +345,9 @@ def main():
             "  bible 'John 3:16; Romans 8:28'\n"
             "  bible -t net John 3:16\n"
             "  bible --books nt\n"
+            "  bible John 3:16 --bookmark --note 'memorize'\n"
+            "  bible --bookmarks\n"
+            "  bible --open 1\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -261,9 +357,16 @@ def main():
         help="list the books of the Old (ot) or New (nt) Testament, or both",
     )
     parser.add_argument(
-        "-t", "--translation", choices=["esv", "net"], default="esv",
-        help="translation to fetch (default: esv)",
+        "-t", "--translation", choices=["esv", "net"],
+        help="translation to fetch (default: esv, or a bookmark's own with --open)",
     )
+    parser.add_argument(
+        "-b", "--bookmark", action="store_true", help="bookmark the passage being shown"
+    )
+    parser.add_argument("--note", metavar="TEXT", help="a note to keep with --bookmark")
+    parser.add_argument("--bookmarks", action="store_true", help="list your bookmarks")
+    parser.add_argument("--open", type=int, metavar="N", help="show bookmark N again")
+    parser.add_argument("--delete", type=int, metavar="N", help="remove bookmark N")
     parser.add_argument("--no-verse-numbers", action="store_true", help="hide verse numbers")
     parser.add_argument(
         "--no-headings", action="store_true", help="hide section headings (ESV only)"
@@ -280,32 +383,36 @@ def main():
     parser.add_argument("--raw", action="store_true", help="print the raw JSON response")
     args = parser.parse_args()
 
+    if args.note is not None and not args.bookmark:
+        parser.error("--note goes with --bookmark")
     if args.books:
         run_books(args.books, args)
         return
+    if args.bookmarks:
+        list_bookmarks(args)
+        return
+    if args.delete is not None:
+        marks = load_bookmarks()
+        gone = pick_bookmark(marks, args.delete)
+        marks.remove(gone)
+        save_bookmarks(marks)
+        print(f"bible: removed bookmark {args.delete} ({gone['reference']})", file=sys.stderr)
+        return
+    if args.open is not None:
+        mark = pick_bookmark(load_bookmarks(), args.open)
+        args.reference = [mark.get("query") or mark["reference"]]
+        args.translation = args.translation or mark["translation"]
+        if mark.get("note"):
+            print(textwrap.fill(mark["note"], target_width(args.width),
+                                initial_indent="# ", subsequent_indent="# ") + "\n")
     if not args.reference:
         parser.error("the following arguments are required: reference")
 
     query = " ".join(args.reference).strip()
-    if args.translation == "net":
-        run_net(query, args)
-        return
-
-    key = get_api_key()
-    params = build_params(query, args)
-    data = fetch(API_URL, params, {"Authorization": f"Token {key}"}, use_cache=not args.no_cache)
-    if data is None:
-        die(f"no passage found for {query!r}")
-
-    if args.raw:
-        json.dump(data, sys.stdout, indent=2)
-        print()
-        return
-
-    passages = data.get("passages") or []
-    if not passages:
-        die(f"no passage found for {query!r}")
-    print("\n\n".join(p.strip() for p in passages).strip())
+    translation = args.translation or "esv"
+    reference = (run_net if translation == "net" else run_esv)(query, args)
+    if args.bookmark and reference:
+        add_bookmark(query, reference, translation, args.note)
 
 
 if __name__ == "__main__":
