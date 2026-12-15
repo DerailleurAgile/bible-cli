@@ -130,12 +130,18 @@ def cache_path(params):
     return os.path.join(CACHE_DIR, hashlib.sha256(blob).hexdigest()[:16] + ".json")
 
 
+# Where each passage shown came from: "saved" or the API's host name.
+SOURCES = []
+
+
 def fetch(url, params, headers=None, use_cache=True, missing=()):
     path = cache_path(params)
     if use_cache and os.path.exists(path):
         try:
             with open(path) as fh:
-                return json.load(fh)
+                data = json.load(fh)
+            SOURCES.append("saved")
+            return data
         except (OSError, ValueError):
             pass
 
@@ -160,6 +166,7 @@ def fetch(url, params, headers=None, use_cache=True, missing=()):
         data = json.loads(body)
     except ValueError:
         die(f"unexpected response from {urllib.parse.urlsplit(url).netloc}")
+    SOURCES.append(urllib.parse.urlsplit(url).netloc)
 
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
@@ -168,6 +175,22 @@ def fetch(url, params, headers=None, use_cache=True, missing=()):
     except OSError:
         pass
     return data
+
+
+def report_source():
+    """Say on stderr whether the passage came from the saved copy or the API."""
+    saved = SOURCES.count("saved")
+    hosts = sorted(set(SOURCES) - {"saved"})
+    fetched = len(SOURCES) - saved
+    if not SOURCES:
+        return
+    if not fetched:
+        msg = "from saved copy"
+    elif not saved:
+        msg = f"fetched from {', '.join(hosts)}"
+    else:
+        msg = f"{saved} from saved copy, {fetched} fetched from {', '.join(hosts)}"
+    print(f"\n[{msg}]", file=sys.stderr)
 
 
 def net_reference(verses):
@@ -512,6 +535,8 @@ def main():
     query = " ".join(args.reference).strip()
     translation = args.translation or "esv"
     reference = (run_net if translation == "net" else run_esv)(query, args)
+    sys.stdout.flush()
+    report_source()
     if args.bookmark and reference:
         add_bookmark(query, reference, translation, args.note)
 

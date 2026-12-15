@@ -113,6 +113,9 @@ by hand.
   out of `~/.cache` on purpose: cleanup tools treat that as disposable, and
   this is your reading history. An old `~/.cache/bible/` is moved over
   automatically.
+- After each passage, a line such as `[from saved copy]` or
+  `[fetched from api.esv.org]` says where it came from. It goes to stderr,
+  so `bible john 3:16 > verse.txt` saves just the passage.
 - Scripture quotations are from the ESV® Bible, copyright © Crossway.
   Usage is subject to the ESV API terms at <https://api.esv.org/>.
 - NET passages come from the NET Bible API at <https://labs.bible.org/>.
