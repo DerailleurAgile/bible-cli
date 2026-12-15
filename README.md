@@ -81,8 +81,8 @@ Bookmarking a passage that's already saved updates its note instead of
 adding a duplicate.
 
 Bookmarks live in `~/.local/share/bible/bookmarks.json` (or
-`$XDG_DATA_HOME/bible/`), apart from the cache, so clearing the cache never
-loses them. It's plain JSON, so it's easy to back up or edit by hand.
+`$XDG_DATA_HOME/bible/`). It's plain JSON, so it's easy to back up or edit
+by hand.
 
 ## Options
 
@@ -90,7 +90,7 @@ loses them. It's plain JSON, so it's easy to back up or edit by hand.
 | -------------------- | ---------------------------------------------------- |
 | `-t`, `--translation` | `esv` (default) or `net`                             |
 | `--books [ot\|nt]`  | list the Old or New Testament books (both if omitted), with chapter counts |
-| `--cached [ot\|nt]` | list the passages cached locally, grouped by book in canonical order |
+| `--cached [ot\|nt]` | list the passages you've looked up, grouped by book in canonical order |
 | `-b`, `--bookmark`   | bookmark the passage being shown                      |
 | `--note TEXT`        | a note to keep with `--bookmark`                      |
 | `--bookmarks`        | list your bookmarks                                   |
@@ -101,15 +101,18 @@ loses them. It's plain JSON, so it's easy to back up or edit by hand.
 | `--footnotes`        | include footnotes (ESV only)                          |
 | `--no-copyright`     | hide the trailing `(ESV)` / `(NET)` tag               |
 | `--width N`          | wrap at N columns (default: terminal width, max 80)   |
-| `--no-cache`         | bypass the local cache                                |
+| `--no-cache`         | fetch fresh text instead of the saved copy            |
 | `--raw`              | print the raw JSON response                           |
 
 ## Notes
 
-- Responses are cached under `~/.cache/bible/` and never expire (the text
-  doesn't change), so repeated lookups are instant and work offline.
-  `bible --cached` lists them by book, with the translations each is
-  cached in; `rm -rf ~/.cache/bible` clears them (bookmarks are kept).
+- Every passage you look up is saved under `~/.local/share/bible/passages/`
+  (or `$XDG_DATA_HOME/bible/passages/`) and never expires (the text doesn't
+  change), so repeated lookups are instant and work offline. `bible --cached`
+  lists them by book, with the translations each is saved in. They're kept
+  out of `~/.cache` on purpose: cleanup tools treat that as disposable, and
+  this is your reading history. An old `~/.cache/bible/` is moved over
+  automatically.
 - Scripture quotations are from the ESV® Bible, copyright © Crossway.
   Usage is subject to the ESV API terms at <https://api.esv.org/>.
 - NET passages come from the NET Bible API at <https://labs.bible.org/>.

@@ -31,14 +31,17 @@ import urllib.request
 
 API_URL = "https://api.esv.org/v3/passage/text/"
 NET_API_URL = "https://labs.bible.org/api/"
-CACHE_DIR = os.path.join(
+DATA_DIR = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "bible"
+)
+# Every passage looked up is kept here. It doubles as a reading history
+# (--cached), so it lives with the bookmarks in XDG_DATA_HOME rather than in
+# ~/.cache, which cleanup tools treat as disposable.
+CACHE_DIR = os.path.join(DATA_DIR, "passages")
+OLD_CACHE_DIR = os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "bible"
 )
-
-BOOKMARKS_FILE = os.path.join(
-    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
-    "bible", "bookmarks.json",
-)
+BOOKMARKS_FILE = os.path.join(DATA_DIR, "bookmarks.json")
 
 # (book, chapters) in canonical order, using names both APIs accept.
 OLD_TESTAMENT = [
@@ -103,6 +106,23 @@ def build_params(query, args):
         "include-heading-horizontal-lines": "false",
         "line-length": str(target_width(args.width)),
     }
+
+
+def migrate_old_cache():
+    """Move passages from the old ~/.cache/bible into CACHE_DIR, once."""
+    if not os.path.isdir(OLD_CACHE_DIR):
+        return
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        for name in os.listdir(OLD_CACHE_DIR):
+            src = os.path.join(OLD_CACHE_DIR, name)
+            if name.endswith(".json") and not os.path.exists(os.path.join(CACHE_DIR, name)):
+                shutil.move(src, CACHE_DIR)
+            else:
+                os.remove(src)
+        os.rmdir(OLD_CACHE_DIR)
+    except OSError:
+        pass
 
 
 def cache_path(params):
@@ -429,7 +449,7 @@ def main():
     )
     parser.add_argument(
         "--cached", nargs="?", const="all", choices=["ot", "nt", "all"],
-        help="list the passages cached locally, by book (optionally only ot or nt)",
+        help="list the passages you've looked up, by book (optionally only ot or nt)",
     )
     parser.add_argument(
         "-t", "--translation", choices=["esv", "net"],
@@ -454,9 +474,12 @@ def main():
         "--width", type=int, metavar="N",
         help="wrap at N columns (default: terminal width, capped at 80)",
     )
-    parser.add_argument("--no-cache", action="store_true", help="bypass the local cache")
+    parser.add_argument(
+        "--no-cache", action="store_true", help="fetch fresh text instead of the saved copy"
+    )
     parser.add_argument("--raw", action="store_true", help="print the raw JSON response")
     args = parser.parse_args()
+    migrate_old_cache()
 
     if args.note is not None and not args.bookmark:
         parser.error("--note goes with --bookmark")
